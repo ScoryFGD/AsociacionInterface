@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Mi Portal - Asociacion</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header class="topbar miembro">
+        <h2>Mi Estado de Cuenta</h2>
+        <nav>
+            <a href="/portal_miembro.html">Inicio</a>
+            <a href="/api/logout" class="btn-logout">Salir</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <section class="welcome">
+            <h3 id="bienvenida">Hola, Miembro</h3>
+            <p>Numero de socio: <strong id="numero-socio">-</strong></p>
+        </section>
+
+        <section class="cards">
+            <div class="card red">
+                <h3>Cargos Pendientes</h3>
+                <p id="total-pendiente">$0.00</p>
+            </div>
+            <div class="card blue">
+                <h3>Total Pagado</h3>
+                <p id="total-pagado">$0.00</p>
+            </div>
+            <div class="card green">
+                <h3>Cargos Liquidados</h3>
+                <p id="total-liquidados">0</p>
+            </div>
+        </section>
+
+        <section class="panel">
+            <h3>Mis Cargos</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Concepto</th>
+                        <th>Tipo</th>
+                        <th>Total</th>
+                        <th>Pagado</th>
+                        <th>Pendiente</th>
+                        <th>Estatus</th>
+                    </tr>
+                </thead>
+                <tbody id="tabla-cargos"></tbody>
+            </table>
+        </section>
+
+        <section class="panel">
+            <h3>Mis Pagos Realizados</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Folio</th>
+                        <th>Fecha</th>
+                        <th>Monto</th>
+                        <th>Metodo</th>
+                        <th>Referencia</th>
+                    </tr>
+                </thead>
+                <tbody id="tabla-pagos"></tbody>
+            </table>
+        </section>
+    </main>
+
+    <script>
+        async function cargarPortal() {
+            try {
+                const resUsuario = await fetch('/api/mi-usuario');
+                if (!resUsuario.ok) {
+                    window.location.href = '/login.html';
+                    return;
+                }
+                const usuario = await resUsuario.json();
+
+                document.getElementById('bienvenida').textContent = `Hola, ${usuario.nombre}`;
+                document.getElementById('numero-socio').textContent = usuario.numero_socio || 'N/A';
+
+                const resCargos = await fetch('/api/mis-cargos');
+                const cargos = await resCargos.json();
+
+                const tbodyCargos = document.getElementById('tabla-cargos');
+                tbodyCargos.innerHTML = '';
+                let totalPendiente = 0;
+                let totalPagado = 0;
+                let liquidados = 0;
+
+                cargos.forEach(c => {
+                    tbodyCargos.innerHTML += `
+                        <tr>
+                            <td>${c.concepto}</td>
+                            <td>${c.tipo_cargo}</td>
+                            <td>$${parseFloat(c.monto_total).toFixed(2)}</td>
+                            <td>$${parseFloat(c.monto_pagado).toFixed(2)}</td>
+                            <td>$${parseFloat(c.saldo_pendiente).toFixed(2)}</td>
+                            <td><span class="status ${c.estatus.toLowerCase()}">${c.estatus}</span></td>
+                        </tr>
+                    `;
+                    totalPendiente += parseFloat(c.saldo_pendiente);
+                    totalPagado += parseFloat(c.monto_pagado);
+                    if (c.estatus === 'LIQUIDADO') liquidados++;
+                });
+
+                document.getElementById('total-pendiente').textContent = `$${totalPendiente.toFixed(2)}`;
+                document.getElementById('total-pagado').textContent = `$${totalPagado.toFixed(2)}`;
+                document.getElementById('total-liquidados').textContent = liquidados;
+
+                const resPagos = await fetch('/api/mis-pagos');
+                const pagos = await resPagos.json();
+
+                const tbodyPagos = document.getElementById('tabla-pagos');
+                tbodyPagos.innerHTML = '';
+                pagos.forEach(p => {
+                    tbodyPagos.innerHTML += `
+                        <tr>
+                            <td>${p.id_pago}</td>
+                            <td>${new Date(p.fecha_pago).toLocaleDateString()}</td>
+                            <td>$${parseFloat(p.monto_total_recibido).toFixed(2)}</td>
+                            <td>${p.metodo_pago}</td>
+                            <td>${p.referencia || '-'}</td>
+                        </tr>
+                    `;
+                });
+            } catch (err) {
+                console.error('Error al cargar portal:', err);
+            }
+        }
+
+        cargarPortal();
+    </script>
+</body>
+</html>

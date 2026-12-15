@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Registro de Pagos</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header class="topbar">
+        <h2>Panel de Administracion</h2>
+        <nav>
+            <a href="/dashboard_admin.html">Dashboard</a>
+            <a href="/miembros.html">Miembros</a>
+            <a href="/cargos.html">Cargos</a>
+            <a href="/pagos.html">Pagos</a>
+            <a href="/egresos.html">Egresos</a>
+            <a href="/corte_caja.html">Corte de Caja</a>
+            <a href="/api/logout" class="btn-logout">Salir</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <h1>Registro de Pagos</h1>
+
+        <div class="panel">
+            <h3>Registrar Nuevo Pago</h3>
+            <form id="form-pago" class="filtro-fechas" style="flex-direction: column; align-items: flex-start;">
+                <div class="form-grid">
+                    <div>
+                        <label>Miembro</label>
+                        <select name="id_usuario" id="select-miembro" required>
+                            <option value="">-- Seleccionar --</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>Monto Total Recibido</label>
+                        <input type="number" name="monto_total_recibido" step="0.01" required>
+                    </div>
+                    <div>
+                        <label>Metodo de Pago</label>
+                        <select name="metodo_pago" required>
+                            <option value="EFECTIVO">Efectivo</option>
+                            <option value="TRANSFERENCIA">Transferencia</option>
+                            <option value="TARJETA">Tarjeta</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>Referencia (opcional)</label>
+                        <input type="text" name="referencia">
+                    </div>
+                </div>
+
+                <h4 style="margin-top: 1rem;">Aplicar a Cargos (Parcialidades)</h4>
+                <div id="lista-cargos" style="width: 100%; margin-top: 0.5rem;">
+                    <p style="color: #6b7280;">Selecciona un miembro para ver sus cargos pendientes.</p>
+                </div>
+
+                <button type="submit" style="margin-top: 1rem;">Registrar Pago</button>
+            </form>
+        </div>
+
+        <div class="panel">
+            <h3>Historial de Pagos</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Folio</th>
+                        <th>Fecha</th>
+                        <th>Miembro</th>
+                        <th>Monto</th>
+                        <th>Metodo</th>
+                        <th>Referencia</th>
+                    </tr>
+                </thead>
+                <tbody id="tabla-pagos"></tbody>
+            </table>
+        </div>
+    </main>
+
+    <script>
+        fetch('/api/miembros')
+            .then(res => res.json())
+            .then(data => {
+                const select = document.getElementById('select-miembro');
+                data.filter(m => m.rol === 'MIEMBRO').forEach(m => {
+                    select.innerHTML += `<option value="${m.id_usuario}">${m.nombre_completo} (${m.numero_socio})</option>`;
+                });
+            });
+
+        document.getElementById('select-miembro').addEventListener('change', async (e) => {
+            const idUsuario = e.target.value;
+            const divCargos = document.getElementById('lista-cargos');
+
+            if (!idUsuario) {
+                divCargos.innerHTML = '<p style="color: #6b7280;">Selecciona un miembro para ver sus cargos pendientes.</p>';
+                return;
+            }
+
+            const res = await fetch(`/api/cargos-pendientes/${idUsuario}`);
+            const cargos = await res.json();
+
+            if (cargos.length === 0) {
+                divCargos.innerHTML = '<p style="color: #10b981;">Este miembro no tiene cargos pendientes.</p>';
+                return;
+            }
+
+            divCargos.innerHTML = cargos.map(c => `
+                <div style="display: flex; align-items: center; gap: 1rem; padding: 0.5rem; border-bottom: 1px solid #e5e7eb;">
+                    <input type="checkbox" name="cargos[]" value="${c.id_cargo}" data-saldo="${c.saldo_pendiente}">
+                    <span style="flex: 1;">${c.concepto}</span>
+                    <span style="color: #ef4444;">Pendiente: $${parseFloat(c.saldo_pendiente).toFixed(2)}</span>
+                    <input type="number" name="monto_cargo_${c.id_cargo}" step="0.01" max="${c.saldo_pendiente}" placeholder="Abono" style="width: 120px; padding: 0.3rem;">
+                </div>
+            `).join('');
+        });
+
+        function cargarPagos() {
+            fetch('/api/pagos')
+                .then(res => res.json())
+                .then(data => {
+                    const tbody = document.getElementById('tabla-pagos');
+                    tbody.innerHTML = '';
+                    data.forEach(p => {
+                        tbody.innerHTML += `
+                            <tr>
+                                <td>${p.id_pago}</td>
+                                <td>${new Date(p.fecha_pago).toLocaleDateString()}</td>
+                                <td>${p.nombre_completo}</td>
+                                <td>$${parseFloat(p.monto_total_recibido).toFixed(2)}</td>
+                                <td>${p.metodo_pago}</td>
+                                <td>${p.referencia || '-'}</td>
+                            </tr>
+                        `;
+                    });
+                });
+        }
+
+        document.getElementById('form-pago').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData);
+
+            const checkboxes = document.querySelectorAll('input[name="cargos[]"]:checked');
+            const detalles = [];
+            checkboxes.forEach(cb => {
+                const idCargo = cb.value;
+                const montoInput = document.querySelector(`input[name="monto_cargo_${idCargo}"]`);
+                if (montoInput && montoInput.value) {
+                    detalles.push({ id_cargo: parseInt(idCargo), monto_abonado: parseFloat(montoInput.value) });
+                }
+            });
+
+            data.detalles = detalles;
+
+            const res = await fetch('/api/pagos', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+
+            if (res.ok) {
+                alert('Pago registrado correctamente');
+                e.target.reset();
+                document.getElementById('lista-cargos').innerHTML = '<p style="color: #6b7280;">Selecciona un miembro para ver sus cargos pendientes.</p>';
+                cargarPagos();
+            } else {
+                const err = await res.json();
+                alert('Error: ' + (err.error || 'No se pudo registrar el pago'));
+            }
+        });
+
+        cargarPagos();
+    </script>
+</body>
+</html>

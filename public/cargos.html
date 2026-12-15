@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Gestion de Cargos</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header class="topbar">
+        <h2>Panel de Administracion</h2>
+        <nav>
+            <a href="/dashboard_admin.html">Dashboard</a>
+            <a href="/miembros.html">Miembros</a>
+            <a href="/cargos.html">Cargos</a>
+            <a href="/pagos.html">Pagos</a>
+            <a href="/egresos.html">Egresos</a>
+            <a href="/corte_caja.html">Corte de Caja</a>
+            <a href="/api/logout" class="btn-logout">Salir</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <h1>Gestion de Cargos</h1>
+
+        <div class="panel">
+            <h3>Generar Nuevo Cargo</h3>
+            <form id="form-cargo" class="filtro-fechas" style="flex-direction: column; align-items: flex-start;">
+                <div class="form-grid">
+                    <div>
+                        <label>Miembro</label>
+                        <select name="id_usuario" id="select-miembro-cargo" required>
+                            <option value="">-- Seleccionar --</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>Tipo de Cargo</label>
+                        <select name="tipo_cargo" required>
+                            <option value="CUOTA_MENSUAL">Cuota Mensual</option>
+                            <option value="EXTRAORDINARIO">Extraordinario</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>Concepto</label>
+                        <input type="text" name="concepto" required>
+                    </div>
+                    <div>
+                        <label>Monto Total</label>
+                        <input type="number" name="monto_total" step="0.01" required>
+                    </div>
+                    <div>
+                        <label>Mes (si es mensual)</label>
+                        <input type="number" name="periodo_mes" min="1" max="12">
+                    </div>
+                    <div>
+                        <label>Anio (si es mensual)</label>
+                        <input type="number" name="periodo_anio">
+                    </div>
+                </div>
+                <button type="submit" style="margin-top: 1rem;">Generar Cargo</button>
+            </form>
+        </div>
+
+        <div class="panel">
+            <h3>Generar Cuotas Mensuales Masivas (SP)</h3>
+            <form id="form-cuotas" class="filtro-fechas">
+                <label>Mes</label>
+                <input type="number" name="mes" min="1" max="12" required>
+                <label>Anio</label>
+                <input type="number" name="anio" required>
+                <button type="submit">Generar Cuotas</button>
+            </form>
+        </div>
+
+        <div class="panel">
+            <h3>Lista de Cargos</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Miembro</th>
+                        <th>Tipo</th>
+                        <th>Concepto</th>
+                        <th>Monto Total</th>
+                        <th>Pagado</th>
+                        <th>Pendiente</th>
+                        <th>Estatus</th>
+                    </tr>
+                </thead>
+                <tbody id="tabla-cargos"></tbody>
+            </table>
+        </div>
+    </main>
+
+    <script>
+        fetch('/api/miembros')
+            .then(res => res.json())
+            .then(data => {
+                const select = document.getElementById('select-miembro-cargo');
+                data.filter(m => m.rol === 'MIEMBRO').forEach(m => {
+                    select.innerHTML += `<option value="${m.id_usuario}">${m.nombre_completo} (${m.numero_socio})</option>`;
+                });
+            });
+
+        function cargarCargos() {
+            fetch('/api/cargos')
+                .then(res => res.json())
+                .then(data => {
+                    const tbody = document.getElementById('tabla-cargos');
+                    tbody.innerHTML = '';
+                    data.forEach(c => {
+                        tbody.innerHTML += `
+                            <tr>
+                                <td>${c.id_cargo}</td>
+                                <td>${c.nombre_completo}</td>
+                                <td>${c.tipo_cargo}</td>
+                                <td>${c.concepto}</td>
+                                <td>$${parseFloat(c.monto_total).toFixed(2)}</td>
+                                <td>$${parseFloat(c.monto_pagado).toFixed(2)}</td>
+                                <td>$${parseFloat(c.saldo_pendiente).toFixed(2)}</td>
+                                <td><span class="status ${c.estatus.toLowerCase()}">${c.estatus}</span></td>
+                            </tr>
+                        `;
+                    });
+                });
+        }
+
+        document.getElementById('form-cargo').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData);
+            data.id_usuario = parseInt(data.id_usuario);
+            data.monto_total = parseFloat(data.monto_total);
+            data.periodo_mes = data.periodo_mes ? parseInt(data.periodo_mes) : null;
+            data.periodo_anio = data.periodo_anio ? parseInt(data.periodo_anio) : null;
+
+            const res = await fetch('/api/cargos', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+
+            if (res.ok) {
+                alert('Cargo generado correctamente');
+                e.target.reset();
+                cargarCargos();
+            } else {
+                alert('Error al generar cargo');
+            }
+        });
+
+        document.getElementById('form-cuotas').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData);
+            data.mes = parseInt(data.mes);
+            data.anio = parseInt(data.anio);
+
+            const res = await fetch('/api/generar-cuotas', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+
+            if (res.ok) {
+                const result = await res.json();
+                alert(result.mensaje);
+                e.target.reset();
+                cargarCargos();
+            } else {
+                alert('Error al generar cuotas');
+            }
+        });
+
+        cargarCargos();
+    </script>
+</body>
+</html>

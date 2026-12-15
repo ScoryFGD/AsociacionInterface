@@ -1,0 +1,5 @@
+Admin  admin@asociacion.com  admin123
+
+Miembro  juan@mail.com  miembro123
+
+Miembro 2  maria@mail.com  miembro123

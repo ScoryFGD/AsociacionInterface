@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Panel de Administracion</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header class="topbar">
+        <h2>Panel de Administracion</h2>
+        <nav>
+            <a href="/dashboard_admin.html">Dashboard</a>
+            <a href="/miembros.html">Miembros</a>
+            <a href="/cargos.html">Cargos</a>
+            <a href="/pagos.html">Pagos</a>
+            <a href="/egresos.html">Egresos</a>
+            <a href="/corte_caja.html">Corte de Caja</a>
+            <a href="/api/logout" class="btn-logout">Salir</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <h1>Dashboard</h1>
+        <div class="cards">
+            <div class="card green">
+                <h3>Total Recaudado</h3>
+                <p id="total-recaudado">$0.00</p>
+            </div>
+            <div class="card red">
+                <h3>Total Egresos</h3>
+                <p id="total-egresos">$0.00</p>
+            </div>
+            <div class="card blue">
+                <h3>Saldo Disponible</h3>
+                <p id="saldo-disponible">$0.00</p>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h3>Ultimos Movimientos</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Fecha</th>
+                        <th>Miembro</th>
+                        <th>Concepto</th>
+                        <th>Monto</th>
+                        <th>Tipo</th>
+                    </tr>
+                </thead>
+                <tbody id="tabla-movimientos"></tbody>
+            </table>
+        </div>
+    </main>
+
+    <script>
+        async function cargarDashboard() {
+            try {
+                const resPagos = await fetch('/api/pagos');
+                const pagos = await resPagos.json();
+                const totalRecaudado = pagos.reduce((sum, p) => sum + parseFloat(p.monto_total_recibido), 0);
+
+                const resEgresos = await fetch('/api/egresos');
+                const egresos = await resEgresos.json();
+                const totalEgresos = egresos.reduce((sum, e) => sum + parseFloat(e.monto), 0);
+
+                const saldoDisponible = totalRecaudado - totalEgresos;
+
+                document.getElementById('total-recaudado').textContent = `$${totalRecaudado.toFixed(2)}`;
+                document.getElementById('total-egresos').textContent = `$${totalEgresos.toFixed(2)}`;
+                document.getElementById('saldo-disponible').textContent = `$${saldoDisponible.toFixed(2)}`;
+
+                const movimientos = [];
+                pagos.forEach(p => {
+                    movimientos.push({
+                        fecha: new Date(p.fecha_pago),
+                        miembro: p.nombre_completo,
+                        concepto: 'Pago recibido',
+                        monto: p.monto_total_recibido,
+                        tipo: 'Ingreso'
+                    });
+                });
+                egresos.forEach(e => {
+                    movimientos.push({
+                        fecha: new Date(e.fecha_egreso),
+                        miembro: 'Admin',
+                        concepto: e.concepto,
+                        monto: e.monto,
+                        tipo: 'Egreso'
+                    });
+                });
+
+                movimientos.sort((a, b) => b.fecha - a.fecha);
+
+                const tbody = document.getElementById('tabla-movimientos');
+                tbody.innerHTML = '';
+                movimientos.slice(0, 10).forEach(m => {
+                    tbody.innerHTML += `
+                        <tr>
+                            <td>${m.fecha.toLocaleDateString()}</td>
+                            <td>${m.miembro}</td>
+                            <td>${m.concepto}</td>
+                            <td>$${parseFloat(m.monto).toFixed(2)}</td>
+                            <td><span class="status ${m.tipo === 'Ingreso' ? 'liquidado' : 'pendiente'}">${m.tipo}</span></td>
+                        </tr>
+                    `;
+                });
+            } catch (err) {
+                console.error('Error al cargar dashboard:', err);
+            }
+        }
+
+        cargarDashboard();
+    </script>
+</body>
+</html>

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Gestion de Miembros</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header class="topbar">
+        <h2>Panel de Administracion</h2>
+        <nav>
+            <a href="/dashboard_admin.html">Dashboard</a>
+            <a href="/miembros.html">Miembros</a>
+            <a href="/cargos.html">Cargos</a>
+            <a href="/pagos.html">Pagos</a>
+            <a href="/egresos.html">Egresos</a>
+            <a href="/corte_caja.html">Corte de Caja</a>
+            <a href="/api/logout" class="btn-logout">Salir</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <h1>Gestion de Miembros</h1>
+
+        <div class="panel">
+            <h3>Registrar Nuevo Miembro</h3>
+            <form id="form-miembro" class="filtro-fechas" style="flex-direction: column; align-items: flex-start;">
+                <div class="form-grid">
+                    <div>
+                        <label>Numero de Socio</label>
+                        <input type="text" name="numero_socio" required>
+                    </div>
+                    <div>
+                        <label>Nombre Completo</label>
+                        <input type="text" name="nombre_completo" required>
+                    </div>
+                    <div>
+                        <label>Correo Electronico</label>
+                        <input type="email" name="correo" required>
+                    </div>
+                    <div>
+                        <label>Contraseña</label>
+                        <input type="password" name="password" required>
+                    </div>
+                    <div>
+                        <label>Cuota Mensual Base</label>
+                        <input type="number" name="cuota_mensual_base" step="0.01" required>
+                    </div>
+                </div>
+                <button type="submit" style="margin-top: 1rem;">Registrar Miembro</button>
+            </form>
+        </div>
+
+        <div class="panel">
+            <h3>Lista de Miembros</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>No. Socio</th>
+                        <th>Nombre</th>
+                        <th>Correo</th>
+                        <th>Rol</th>
+                        <th>Cuota Base</th>
+                        <th>Estatus</th>
+                    </tr>
+                </thead>
+                <tbody id="tabla-miembros"></tbody>
+            </table>
+        </div>
+    </main>
+
+    <script>
+        function cargarMiembros() {
+            fetch('/api/miembros')
+                .then(res => res.json())
+                .then(data => {
+                    const tbody = document.getElementById('tabla-miembros');
+                    tbody.innerHTML = '';
+                    data.forEach(m => {
+                        tbody.innerHTML += `
+                            <tr>
+                                <td>${m.numero_socio || '-'}</td>
+                                <td>${m.nombre_completo}</td>
+                                <td>${m.correo}</td>
+                                <td>${m.rol}</td>
+                                <td>$${parseFloat(m.cuota_mensual_base).toFixed(2)}</td>
+                                <td><span class="status ${m.activo ? 'activo' : 'inactivo'}">${m.activo ? 'Activo' : 'Inactivo'}</span></td>
+                            </tr>
+                        `;
+                    });
+                });
+        }
+
+        document.getElementById('form-miembro').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData);
+            data.cuota_mensual_base = parseFloat(data.cuota_mensual_base);
+
+            const res = await fetch('/api/miembros', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+
+            if (res.ok) {
+                alert('Miembro registrado correctamente');
+                e.target.reset();
+                cargarMiembros();
+            } else {
+                const err = await res.json();
+                alert('Error: ' + (err.error || 'No se pudo registrar'));
+            }
+        });
+
+        cargarMiembros();
+    </script>
+</body>
+</html>

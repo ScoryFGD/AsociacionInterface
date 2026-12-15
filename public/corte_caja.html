@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Corte de Caja</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header class="topbar">
+        <h2>Panel de Administracion</h2>
+        <nav>
+            <a href="/dashboard_admin.html">Dashboard</a>
+            <a href="/miembros.html">Miembros</a>
+            <a href="/cargos.html">Cargos</a>
+            <a href="/pagos.html">Pagos</a>
+            <a href="/egresos.html">Egresos</a>
+            <a href="/corte_caja.html">Corte de Caja</a>
+            <a href="/api/logout" class="btn-logout">Salir</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <h1>Reporte de Corte de Caja</h1>
+
+        <div class="panel">
+            <h3>Seleccionar Rango de Fechas</h3>
+            <form id="form-corte" class="filtro-fechas">
+                <label>Fecha Inicio</label>
+                <input type="date" name="fecha_inicio" required>
+                <label>Fecha Fin</label>
+                <input type="date" name="fecha_fin" required>
+                <button type="submit">Generar Corte</button>
+                <button type="button" onclick="exportarCSV()" style="background: #10b981;">Exportar CSV</button>
+            </form>
+        </div>
+
+        <div id="resumen-corte" class="resumen-corte" style="display: none;">
+            <div class="card"><h4>Saldo Inicial</h4><p id="saldo-inicial">$0.00</p></div>
+            <div class="card green"><h4>Ingresos del Periodo</h4><p id="ingresos">$0.00</p></div>
+            <div class="card red"><h4>Egresos del Periodo</h4><p id="egresos">$0.00</p></div>
+            <div class="card blue"><h4>Saldo Final</h4><p id="saldo-final">$0.00</p></div>
+        </div>
+
+        <div class="panel" id="panel-ingresos" style="display: none;">
+            <h3>Detalle de Ingresos</h3>
+            <table>
+                <thead>
+                    <tr><th>Fecha</th><th>Miembro</th><th>Concepto</th><th>Monto</th><th>Metodo</th></tr>
+                </thead>
+                <tbody id="tabla-ingresos"></tbody>
+            </table>
+        </div>
+
+        <div class="panel" id="panel-egresos" style="display: none;">
+            <h3>Detalle de Egresos</h3>
+            <table>
+                <thead>
+                    <tr><th>Fecha</th><th>Concepto</th><th>Categoria</th><th>Monto</th></tr>
+                </thead>
+                <tbody id="tabla-egresos-corte"></tbody>
+            </table>
+        </div>
+    </main>
+
+    <script>
+        let datosCorte = null;
+
+        document.getElementById('form-corte').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const params = new URLSearchParams(formData);
+
+            const res = await fetch(`/api/corte-caja?${params.toString()}`);
+            const data = await res.json();
+            datosCorte = data;
+
+            document.getElementById('resumen-corte').style.display = 'grid';
+            document.getElementById('panel-ingresos').style.display = 'block';
+            document.getElementById('panel-egresos').style.display = 'block';
+
+            document.getElementById('saldo-inicial').textContent = `$${data.saldo_inicial.toFixed(2)}`;
+            document.getElementById('ingresos').textContent = `$${data.ingresos_periodo.toFixed(2)}`;
+            document.getElementById('egresos').textContent = `$${data.egresos_periodo.toFixed(2)}`;
+            document.getElementById('saldo-final').textContent = `$${data.saldo_final.toFixed(2)}`;
+
+            const tbodyIng = document.getElementById('tabla-ingresos');
+            tbodyIng.innerHTML = '';
+            data.detalle_ingresos.forEach(i => {
+                tbodyIng.innerHTML += `
+                    <tr>
+                        <td>${new Date(i.fecha_pago).toLocaleDateString()}</td>
+                        <td>${i.nombre_completo}</td>
+                        <td>${i.concepto}</td>
+                        <td>$${parseFloat(i.monto_abonado).toFixed(2)}</td>
+                        <td>${i.metodo_pago}</td>
+                    </tr>
+                `;
+            });
+
+            const tbodyEgr = document.getElementById('tabla-egresos-corte');
+            tbodyEgr.innerHTML = '';
+            data.detalle_egresos.forEach(e => {
+                tbodyEgr.innerHTML += `
+                    <tr>
+                        <td>${new Date(e.fecha_egreso).toLocaleDateString()}</td>
+                        <td>${e.concepto}</td>
+                        <td>${e.categoria}</td>
+                        <td>$${parseFloat(e.monto).toFixed(2)}</td>
+                    </tr>
+                `;
+            });
+        });
+
+        function exportarCSV() {
+            if (!datosCorte) {
+                alert('Primero genera un corte de caja');
+                return;
+            }
+
+            let csv = 'CORTE DE CAJA\n';
+            csv += `Saldo Inicial,${datosCorte.saldo_inicial}\n`;
+            csv += `Ingresos,${datosCorte.ingresos_periodo}\n`;
+            csv += `Egresos,${datosCorte.egresos_periodo}\n`;
+            csv += `Saldo Final,${datosCorte.saldo_final}\n\n`;
+
+            csv += 'DETALLE INGRESOS\n';
+            csv += 'Fecha,Miembro,Concepto,Monto,Metodo\n';
+            datosCorte.detalle_ingresos.forEach(i => {
+                csv += `${i.fecha_pago},${i.nombre_completo},${i.concepto},${i.monto_abonado},${i.metodo_pago}\n`;
+            });
+
+            csv += '\nDETALLE EGRESOS\n';
+            csv += 'Fecha,Concepto,Categoria,Monto\n';
+            datosCorte.detalle_egresos.forEach(e => {
+                csv += `${e.fecha_egreso},${e.concepto},${e.categoria},${e.monto}\n`;
+            });
+
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `corte_caja_${new Date().toISOString().split('T')[0]}.csv`;
+            a.click();
+        }
+    </script>
+</body>
+</html>

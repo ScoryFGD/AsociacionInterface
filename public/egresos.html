@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Registro de Egresos</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header class="topbar">
+        <h2>Panel de Administracion</h2>
+        <nav>
+            <a href="/dashboard_admin.html">Dashboard</a>
+            <a href="/miembros.html">Miembros</a>
+            <a href="/cargos.html">Cargos</a>
+            <a href="/pagos.html">Pagos</a>
+            <a href="/egresos.html">Egresos</a>
+            <a href="/corte_caja.html">Corte de Caja</a>
+            <a href="/api/logout" class="btn-logout">Salir</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <h1>Registro de Egresos</h1>
+
+        <div class="panel">
+            <h3>Registrar Nuevo Egreso</h3>
+            <form id="form-egreso" class="filtro-fechas" style="flex-direction: column; align-items: flex-start;">
+                <div class="form-grid">
+                    <div>
+                        <label>Concepto</label>
+                        <input type="text" name="concepto" required>
+                    </div>
+                    <div>
+                        <label>Categoria</label>
+                        <select name="categoria" required>
+                            <option value="Servicios">Servicios</option>
+                            <option value="Papeleria">Papeleria</option>
+                            <option value="Mantenimiento">Mantenimiento</option>
+                            <option value="Eventos">Eventos</option>
+                            <option value="Otros">Otros</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>Monto</label>
+                        <input type="number" name="monto" step="0.01" required>
+                    </div>
+                    <div>
+                        <label>Comprobante (opcional)</label>
+                        <input type="text" name="comprobante_ref">
+                    </div>
+                </div>
+                <button type="submit" style="margin-top: 1rem;">Registrar Egreso</button>
+            </form>
+        </div>
+
+        <div class="panel">
+            <h3>Historial de Egresos</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Folio</th>
+                        <th>Fecha</th>
+                        <th>Concepto</th>
+                        <th>Categoria</th>
+                        <th>Monto</th>
+                        <th>Comprobante</th>
+                        <th>Accion</th>
+                    </tr>
+                </thead>
+                <tbody id="tabla-egresos"></tbody>
+            </table>
+        </div>
+    </main>
+
+    <script>
+        function cargarEgresos() {
+            fetch('/api/egresos')
+                .then(res => res.json())
+                .then(data => {
+                    const tbody = document.getElementById('tabla-egresos');
+                    tbody.innerHTML = '';
+                    data.forEach(e => {
+                        tbody.innerHTML += `
+                            <tr>
+                                <td>${e.id_egreso}</td>
+                                <td>${new Date(e.fecha_egreso).toLocaleDateString()}</td>
+                                <td>${e.concepto}</td>
+                                <td>${e.categoria}</td>
+                                <td>$${parseFloat(e.monto).toFixed(2)}</td>
+                                <td>${e.comprobante_ref || '-'}</td>
+                                <td><button class="btn-eliminar" onclick="eliminarEgreso(${e.id_egreso})">Eliminar</button></td>
+                            </tr>
+                        `;
+                    });
+                });
+        }
+
+        document.getElementById('form-egreso').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData);
+
+            const res = await fetch('/api/egresos', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+
+            if (res.ok) {
+                alert('Egreso registrado correctamente');
+                e.target.reset();
+                cargarEgresos();
+            } else {
+                alert('Error al registrar egreso');
+            }
+        });
+
+        async function eliminarEgreso(id) {
+            if (!confirm('Seguro que deseas eliminar este egreso?')) return;
+
+            const res = await fetch(`/api/egresos/${id}`, { method: 'DELETE' });
+            if (res.ok) {
+                alert('Egreso eliminado');
+                cargarEgresos();
+            } else {
+                alert('Error al eliminar');
+            }
+        }
+
+        cargarEgresos();
+    </script>
+</body>
+</html>
